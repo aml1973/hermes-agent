@@ -990,7 +990,7 @@ export function ChatBar({
         onPaste={handlePaste}
         ref={editorRef}
         role="textbox"
-        spellCheck={false}
+        spellCheck
         suppressContentEditableWarning
       />
       <ComposerDirectiveActions editorRef={editorRef} />
