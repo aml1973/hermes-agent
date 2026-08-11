@@ -9573,6 +9573,13 @@ def _run_prompt_submit(
                 agent.clear_interrupt()
             except Exception:
                 pass
+    # SP611E is a disposable side-channel. Never let LEDs delay Hermes.
+    try:
+        from tools.sp611e_state import send_state as sp611e_send_state
+        sp611e_send_state("thinking-breathe")
+    except Exception:
+        sp611e_send_state = None
+
     _emit("message.start", sid)
 
     def run():
@@ -10257,6 +10264,12 @@ def _run_prompt_submit(
                     _clear_inflight_turn(session)
             # Backstop for turns that never reached a terminal frame (the
             # frame paths retire the marker as they emit).
+            if sp611e_send_state is not None:
+                try:
+                    sp611e_send_state("thinking-stop")
+                except Exception:
+                    pass
+
             _retire_turn_marker(session, marker_key)
             session.pop("_auto_continue_scheduled", None)
             _emit_settled_session_info(sid, session, agent)

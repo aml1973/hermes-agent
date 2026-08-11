@@ -4716,6 +4716,18 @@ async def speak_stream_ws(ws: "WebSocket") -> None:
         {"type": "start", "sample_rate": streamer.sample_rate, "channels": streamer.channels}
     )
 
+    # SP611E is a disposable side-channel: it must never delay TTS.
+    try:
+        from tools.sp611e_mirror import SP611EMirror
+
+        sp611e = SP611EMirror(sample_rate=streamer.sample_rate)
+        sp611e.start()
+    except Exception as exc:
+        _log.debug("SP611E mirror unavailable: %s", exc)
+        sp611e = None
+
+    sp611e_finished = False
+
     stop = threading.Event()
     text_q: queue.Queue = queue.Queue()  # str deltas; None = end-of-text
     chunks: asyncio.Queue = asyncio.Queue()  # PCM out; None = synthesis done
@@ -4797,11 +4809,24 @@ async def speak_stream_ws(ws: "WebSocket") -> None:
             if chunk is None:
                 break
             await ws.send_bytes(chunk)
+
+            # Mirror only after the PCM has been handed to Desktop.
+            # push() is non-blocking; dropped LED data is intentional.
+            if sp611e is not None:
+                sp611e.push(chunk)
+
         if not stop.is_set():
+            if sp611e is not None:
+                sp611e.finish()
+                sp611e_finished = True
+
             await ws.send_json({"type": "end"})
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
+        if sp611e is not None and not sp611e_finished:
+            sp611e.abort()
+
         stop.set()
         text_q.put(None)
         pump.cancel()
