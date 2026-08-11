@@ -205,7 +205,10 @@ class SP611EMirror:
                     break
 
         finally:
-            if speaking:
-                send("speaking-stop")
+            # Always return the strip to a known end state.  This runs on both
+            # the normal finish() path and the abort()/barge-in path, so the
+            # daemon is never left stranded in "speaking" after a disconnect.
+            # A trailing speaking-stop when the strip is already idle is a no-op.
+            send("speaking-stop")
 
             sock.close()
