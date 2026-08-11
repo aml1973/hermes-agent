@@ -1842,6 +1842,12 @@ def _emit_approval_request(sid: str, data: dict | None) -> None:
         from gateway.run import _redact_approval_command
 
         payload["command"] = _redact_approval_command(payload.get("command"))
+    # SP611E: an approval dialog is one of the "waiting on Adam" states.
+    try:
+        from tools.sp611e_state import send_state as _led_wait
+        _led_wait("waiting")
+    except Exception:
+        pass
     _emit("approval.request", sid, payload)
 
 
@@ -3219,6 +3225,13 @@ def _block(event: str, sid: str, payload: dict, timeout: float | None = 300) -> 
     answered = False
     answer = ""
     answer_present = False
+    # SP611E is a disposable side-channel: flag "waiting on Adam" (approval /
+    # multiple-choice / secret / sudo / terminal reads) in steady red.
+    try:
+        from tools.sp611e_state import send_state as _led_wait
+        _led_wait("waiting")
+    except Exception:
+        pass
     try:
         _emit(event, sid, payload)
         # Natural Event semantics: None → wait forever (clarify configured with
@@ -10654,6 +10667,12 @@ def _respond(rid, params, key, *, allow_expired=False):
         _, ev = entry
         _answers[r] = params.get(key, "")
         ev.set()
+    # SP611E: an answer arrived, so Nova is no longer "waiting on Adam".
+    try:
+        from tools.sp611e_state import send_state as _led_wait
+        _led_wait("waiting-stop")
+    except Exception:
+        pass
     return _ok(rid, {"status": "ok"})
 
 
